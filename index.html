@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Valentine Catch</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Quicksand:wght@400;600;700&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --pink:#ff7eb6;
+  --dark-pink: #ff2d88;
+  --yellow:#ffd84d;
+  --soft-pink:#ffd6e8;
+  --soft-yellow:#fff3b0;
+}
+
+*{box-sizing:border-box}
+
+body{
+  margin:0;
+  height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  background:radial-gradient(circle at top, var(--soft-yellow), var(--soft-pink));
+  font-family:'Quicksand', sans-serif;
+  overflow:hidden;
+}
+
+/* ---------- GAME ---------- */
+#gameScreen{
+  position:absolute;
+  transition: opacity 0.5s;
+}
+
+canvas{
+  background:rgba(255,255,255,.6);
+  border-radius:20px;
+  box-shadow:0 15px 35px rgba(0,0,0,.2);
+  touch-action: none;
+  /* Ensures pixels look sharp not blurry */
+  image-rendering: pixelated; 
+}
+
+/* ---------- YES NO CARD ---------- */
+#cardScreen{
+  display:none;
+  z-index: 10;
+}
+
+.card{
+  background:white;
+  padding:36px 28px 44px;
+  border-radius:28px;
+  width:min(92vw,420px);
+  text-align:center;
+  box-shadow:0 20px 40px rgba(0,0,0,.12);
+  animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+@keyframes popIn {
+  from { transform: scale(0.8); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+h1{
+  font-family:'Pacifico', cursive;
+  color:#ff5fa2;
+  margin-bottom:10px;
+  font-size: 2rem;
+}
+
+p { color: #666; margin-bottom: 30px; }
+
+.buttons{
+  position:relative;
+  height:120px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+button{
+  border:none;
+  padding:14px 32px;
+  border-radius:999px;
+  font-size:1.1rem;
+  font-weight:700;
+  cursor:pointer;
+  box-shadow:0 8px 15px rgba(0,0,0,.1);
+  transition: transform 0.1s;
+}
+
+button:active { transform: scale(0.95); }
+
+#yes{ background:linear-gradient(135deg,var(--yellow),#ffea85); color: #5a4a00; z-index: 5; }
+#no{ position:absolute; background:linear-gradient(135deg,var(--pink),#ff9fc8); color: white; transition:left .2s ease, top .2s ease; }
+
+/* ---------- FINAL CAT SCREEN ---------- */
+#finalScreen {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: #fff5f8;
+  z-index: 100;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  animation: fadeIn 1s ease;
+}
+
+.final-text {
+  font-family: 'Pacifico', cursive;
+  color: #ff5fa2;
+  font-size: 2.2rem;
+  margin-bottom: 1rem;
+  text-shadow: 2px 2px 0px white;
+  z-index: 2;
+  max-width: 90%;
+}
+
+.cat-container img {
+  width: 200px;
+  height: auto;
+  z-index: 1;
+  /* Bounce animation for the whole image */
+  animation: bounce 0.6s infinite alternate ease-in-out;
+}
+
+@keyframes bounce {
+    from { transform: translateY(0); }
+    to { transform: translateY(-25px); }
+}
+
+/* Background Confetti */
+.confetti {
+  position: absolute;
+  font-size: 24px;
+  animation: fall linear forwards;
+}
+
+@keyframes fall {
+  to { transform: translateY(110vh) rotate(360deg); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+</style>
+</head>
+
+<body>
+
+<!-- GAME -->
+<div id="gameScreen">
+  <canvas id="game" width="360" height="520"></canvas>
+</div>
+
+<!-- YES / NO -->
+<div id="cardScreen">
+  <div class="card">
+    <h1>Will you be my Valentine? 💖</h1>
+    <p>You caught enough hearts to unlock this question!</p>
+
+    <div class="buttons" id="arena">
+      <button id="yes">YES 💛</button>
+      <button id="no">NO 💗</button>
+    </div>
+  </div>
+</div>
+
+<!-- FINAL SCREEN -->
+<div id="finalScreen">
+  <div class="final-text">Yippiieeee! I love youuu sooo muchh Aaiseyy 😺😺!</div>
+  <div class="cat-container">
+    <!-- Updated to an Animated Orange Cat -->
+    <img src="https://media.tenor.com/BSy1qTbsq2kAAAAi/happy-cat-cat.gif" alt="Happy Orange Cat Jumping">
+  </div>
+</div>
+
+<script>
+/* ================= GAME LOGIC ================= */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+// Critical for crisp pixel art
+ctx.imageSmoothingEnabled = false;
+
+let basket = { x:140, y:460, width:80, height:28, targetX:140 };
+let drops = [];
+let score = 0;
+let finished = false;
+let frame = 0; // For animation
+
+// The Pixel Art Heart Grid (1 = colored pixel, 0 = transparent)
+const heartBitmap = [
+  [0,1,1,0,0,1,1,0],
+  [1,1,1,1,1,1,1,1],
+  [1,1,1,1,1,1,1,1],
+  [1,1,1,1,1,1,1,1],
+  [0,1,1,1,1,1,1,0],
+  [0,0,1,1,1,1,0,0],
+  [0,0,0,1,1,0,0,0]
+];
+
+function spawn(){
+  if(finished) return;
+  drops.push({
+    x: Math.random() * (canvas.width - 32),
+    y: -30,
+    speed: Math.random() * 2 + 1.5, // Slightly varied speed
+    size: 4 // Scale factor for the pixels
+  });
+}
+
+function drawBasket(){
+  ctx.fillStyle='#ff69b4';
+  ctx.beginPath();
+  ctx.roundRect(basket.x, basket.y, basket.width, basket.height, 10);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fillRect(basket.x + 10, basket.y + 5, basket.width - 20, 5);
+}
+
+function drawPixelHeart(dx, dy, scale, animate) {
+    const rows = heartBitmap.length;
+    const cols = heartBitmap[0].length;
+    
+    // Pulse animation: Slightly squash/stretch based on frame
+    let offset = 0;
+    if(animate && Math.floor(frame / 15) % 2 === 0) { // Slower beat
+        offset = 1; // Animation shift
+    }
+
+    ctx.fillStyle = '#ff2d88'; // Deep Vivid Pink (Not faded!)
+
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            if (heartBitmap[r][c] === 1) {
+                // Draw a pixel rect
+                ctx.fillRect(
+                    dx + (c * scale), 
+                    dy + (r * scale) + (offset * (r > 3 ? -1 : 0)), // Subtle bounce
+                    scale, 
+                    scale
+                );
+            }
+        }
+    }
+    
+    // Add a cute shine
+    ctx.fillStyle = 'white';
+    ctx.fillRect(dx + (2*scale), dy + (1*scale), scale, scale);
+}
+
+function loop(){
+  if(finished) return;
+  frame++;
+  
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // Basket logic
+  basket.x += (basket.targetX - basket.x) * 0.15;
+  basket.x = Math.max(0, Math.min(canvas.width - basket.width, basket.x));
+  drawBasket();
+
+  // Drops logic
+  drops.forEach(d => {
+    d.y += d.speed;
+    
+    // Draw the pixel heart instead of emoji
+    // 8 columns * size 4 = 32px wide
+    drawPixelHeart(d.x, d.y, d.size, true);
+
+    // Collision (approximate box)
+    if(d.y + 28 > basket.y && d.x + 32 > basket.x && d.x < basket.x + basket.width) {
+      // CHANGED: Reduced score increment from 4 to 2 to make level go up slower
+      score += 2;
+      d.y = 600;
+    }
+  });
+
+  drops = drops.filter(d => d.y < 560);
+
+  // UI
+  ctx.fillStyle='#ff4f9a';
+  ctx.font='700 18px Quicksand';
+  ctx.fillText(`Love Meter: ${score}%`, 20, 35);
+  ctx.fillStyle='rgba(255, 79, 154, 0.2)';
+  ctx.fillRect(20, 45, 150, 8);
+  ctx.fillStyle='#ff4f9a';
+  ctx.fillRect(20, 45, Math.min(150, (score/100)*150), 8);
+
+  if(score >= 100){
+    finished = true;
+    setTimeout(showCard, 500);
+  }
+
+  requestAnimationFrame(loop);
+}
+
+// Spawning hearts slightly more often to compensate for lower score per heart
+// so there is plenty to catch, but the bar fills slowly.
+setInterval(spawn, 450);
+loop();
+
+// Input
+canvas.addEventListener('mousemove', e => {
+  const r = canvas.getBoundingClientRect();
+  basket.targetX = e.clientX - r.left - basket.width/2;
+});
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect();
+  basket.targetX = e.touches[0].clientX - r.left - basket.width/2;
+}, {passive: false});
+
+/* ================= TRANSITION & CARD ================= */
+function showCard(){
+  document.getElementById('gameScreen').style.display='none';
+  document.getElementById('cardScreen').style.display='block';
+  setTimeout(moveNo, 100); 
+}
+
+const noBtn = document.getElementById('no');
+const yesBtn = document.getElementById('yes');
+const arena = document.getElementById('arena');
+
+function moveNo(){
+  const arenaRect = arena.getBoundingClientRect();
+  const btnRect = noBtn.getBoundingClientRect();
+  const maxX = arenaRect.width - btnRect.width;
+  const maxY = arenaRect.height - btnRect.height;
+  noBtn.style.position = 'absolute';
+  noBtn.style.left = Math.random() * maxX + 'px';
+  noBtn.style.top = Math.random() * maxY + 'px';
+}
+
+noBtn.addEventListener('mouseenter', moveNo);
+noBtn.addEventListener('touchstart', (e) => { e.preventDefault(); moveNo(); });
+noBtn.addEventListener('click', moveNo);
+
+yesBtn.addEventListener('click', () => {
+  // Hide everything else
+  document.getElementById('cardScreen').style.display = 'none';
+  document.body.style.background = '#fff5f8'; // Change global bg
+  
+  // Show Final Screen
+  const finalScreen = document.getElementById('finalScreen');
+  finalScreen.style.display = 'flex';
+  
+  // Start Confetti Rain
+  createConfetti();
+});
+
+function createConfetti() {
+  const colors = ['#ff7eb6', '#ffd84d', '#ff5fa2', '#ffffff'];
+  
+  setInterval(() => {
+    const el = document.createElement('div');
+    el.classList.add('confetti');
+    el.innerHTML = ['💗','😺','✨','💐'][Math.floor(Math.random()*4)];
+    el.style.left = Math.random() * 100 + 'vw';
+    el.style.top = '-50px';
+    el.style.color = colors[Math.floor(Math.random()*colors.length)];
+    el.style.animationDuration = (Math.random() * 2 + 3) + 's';
+    
+    document.getElementById('finalScreen').appendChild(el);
+    
+    setTimeout(() => el.remove(), 5000);
+  }, 200);
+}
+</script>
+
+</body>
+</html>
